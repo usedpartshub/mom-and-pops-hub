@@ -8,6 +8,8 @@ import {
   SHARED_COLLECTION_KEYS,
   isAllowedCollectionKey,
 } from './utils/hubKeys.ts';
+import { setupAuth } from './auth.ts';
+import { setupListingsAndMessages } from './listings.ts';
 
 const PROJECT_ROOT = path.resolve(process.cwd());
 const DATA_DIR = path.resolve(PROJECT_ROOT, 'data');
@@ -125,7 +127,66 @@ function safeParseJson(raw: string): unknown {
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '5mb' }));
+  setupAuth(app, db);
+  setupListingsAndMessages(app, db);
+  app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:;"
+    );
+    next();
+  });
+
+  const rateLimitMap = new Map<string, { count100: number; reset100: number; count10: number; reset10: number }>();
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    let record = rateLimitMap.get(ip);
+    if (!record || now > record.reset100) {
+      record = { count100: 0, reset100: now + 60000, count10: 0, reset10: now + 60000 };
+      rateLimitMap.set(ip, record);
+    }
+    record.count100++;
+    if (record.count100 > 100) {
+      res.status(429).json({ ok: false, error: 'Too many requests (rate limit exceeded).' });
+      return;
+    }
+
+    if (req.method === 'POST' || req.method === 'PUT') {
+      if (now > record.reset10) {
+        record.count10 = 0;
+        record.reset10 = now + 60000;
+      }
+      record.count10++;
+      if (record.count10 > 10) {
+        res.status(429).json({ ok: false, error: 'Too many mutation requests (rate limit exceeded).' });
+        return;
+      }
+    }
+    next();
+  });
+
+  function requireAdminToken(req: Request, res: Response, next: NextFunction): void {
+    const token = process.env.ADMIN_TOKEN;
+    if (!token || !token.trim()) {
+      res.status(503).json({ ok: false, error: 'Service Unavailable: ADMIN_TOKEN is not configured.' });
+      return;
+    }
+    const authHeader = req.headers['authorization'];
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ ok: false, error: 'Unauthorized: Missing or invalid Authorization header.' });
+      return;
+    }
+    const provided = authHeader.slice(7).trim();
+    if (provided !== token.trim()) {
+      res.status(401).json({ ok: false, error: 'Unauthorized: Invalid token.' });
+      return;
+    }
+    next();
+  }
 
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -222,7 +283,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/sync/seed', (req: Request, res: Response) => {
+  app.post('/api/sync/seed', requireAdminToken, (req: Request, res: Response) => {
     const body = req.body as { collections?: unknown } | undefined;
     if (!body?.collections || !isPlainObjectOrArray(body.collections) || Array.isArray(body.collections)) {
       res.status(400).json({ ok: false, error: 'collections map is required.' });
@@ -260,7 +321,7 @@ async function startServer() {
     res.json({ ok: true, seededKeys, updatedAt });
   });
 
-  app.get('/api/backup/export', (_req: Request, res: Response) => {
+  app.get('/api/backup/export', requireAdminToken, (_req: Request, res: Response) => {
     const rows = selectAllStmt.all() as unknown as CollectionRow[];
     const collections: Record<string, unknown> = {};
 
@@ -281,7 +342,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/backup/import', (req: Request, res: Response) => {
+  app.post('/api/backup/import', express.json({ limit: '5mb' }), requireAdminToken, (req: Request, res: Response) => {
     const body = req.body as {
       collections?: unknown;
       mode?: unknown;

@@ -1,12 +1,7 @@
 # 🛠️ Mom and Pop's Hub Architect Instructions (Era 2026)
 
 ## 🔐 Master Access Keys
-To unlock full Superadmin capabilities, navigate to the **Comparison/Join** page, click **Handshake Authorization**, and enter:
-
-| Role | Key |
-| :--- | :--- |
-| **Architect (Pierre)** | `PIERRE-ARCHITECT-2026` |
-| **Successor (Daniel)** | `DANIEL-SUCCESSOR-2026` |
+Note: Admin access is granted securely on the server by role. Client-side key authentication has been deprecated and removed.
 
 ## 🕹️ The Mastermind Terminal
 Once authorized, the **MASTERMIND** tab appears in the Navbar. Use this to:

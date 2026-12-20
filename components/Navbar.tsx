@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { User, UserRole, NicheType } from '../types';
 import { countUnreadInboxForUser } from '../utils/communityMatch';
+import { isFeatureEnabled } from '../config/features';
 
 interface NavbarProps {
   user: User | null;
@@ -59,7 +60,7 @@ const Navbar: React.FC<NavbarProps> = ({ user, currentView, setView, onLogout, t
     { view: 'blog', label: 'JOURNAL', activeClass: 'text-indigo-400 border-indigo-500/40 bg-indigo-600/15' },
     { view: 'radar', label: 'RADAR', activeClass: 'text-cyan-300 border-cyan-500/40 bg-cyan-600/15' },
     { view: 'comparison', label: 'PLANS', activeClass: 'text-amber-400 border-amber-500/40 bg-amber-600/15' },
-  ];
+  ].filter(item => isFeatureEnabled(item.view));
 
   const navItems: { view: string; label: string; activeClass: string; adminOnly?: boolean }[] = [
     { view: 'dashboard', label: 'DASH', activeClass: 'text-blue-400 border-blue-500/40 bg-blue-600/15' },
@@ -73,7 +74,7 @@ const Navbar: React.FC<NavbarProps> = ({ user, currentView, setView, onLogout, t
     { view: 'api', label: 'API', activeClass: 'text-indigo-400 border-indigo-500/40 bg-indigo-600/15' },
     { view: 'mastermind', label: 'MASTERMIND', activeClass: 'text-amber-400 border-amber-500/40 bg-amber-600/15', adminOnly: true },
     { view: 'lab', label: 'LAB', activeClass: 'text-emerald-400 border-emerald-500/40 bg-emerald-600/15', adminOnly: true },
-  ];
+  ].filter(item => isFeatureEnabled(item.view));
 
   const handleMobileNav = (view: string) => {
     setView(view);

@@ -180,48 +180,7 @@ const App: React.FC = () => {
   };
 
   const handleAdminHandshake = (key: string) => {
-    const k = key.trim().toUpperCase();
-    const ROSTER: Record<string, any> = {
-      'PIERRE-ARCHITECT-2026': { name: 'Pierre Godin', role: UserRole.SUPERADMIN, tier: ForumTier.HUB_ARCHITECT, effect: NEXusEffectMode.RED_CARPET, msg: 'WELCOME HOME, ARCHITECT.' },
-      'TARA-SOVEREIGN-2026': { name: 'Tara Godin', role: UserRole.SUPERADMIN, tier: ForumTier.SOVEREIGN_LEGACY, effect: NEXusEffectMode.RED_CARPET, msg: 'TARA, THE HEART OF THE HUB.' },
-      'DANIEL-SUCCESSOR-2026': { name: 'Daniel Godin', role: UserRole.SUPERADMIN, tier: ForumTier.HUB_ARCHITECT, effect: NEXusEffectMode.RED_CARPET, msg: 'DANIEL, MASTER TECH.' },
-      'CARL-FRIEND-2026': { name: 'Carl Edward Fleury', role: UserRole.BUSINESS, tier: ForumTier.HUB_MAGNATE, effect: NEXusEffectMode.LOGIC_SYNC, msg: 'CARL FLEURY VERIFIED.' },
-      'CODY-FRIEND-2026': { name: 'Cody Burnett', role: UserRole.BUSINESS, tier: ForumTier.HUB_MAGNATE, effect: NEXusEffectMode.LOGIC_SYNC, msg: 'CODY BURNETT VERIFIED.' }
-    };
-
-    if (ROSTER[k]) {
-      const details = ROSTER[k];
-      const rosterId = k.split('-')[0].toLowerCase();
-      const existing = allUsers.find(u => u.id === rosterId || u.handshakeKey === k);
-      const baseUser: User = { 
-        ...(existing || {}),
-        id: rosterId, 
-        name: existing?.name || details.name, 
-        email: existing?.email || `${details.name.replace(/\s/g, '').toLowerCase()}@usedpartshub.ca`, 
-        role: details.role, 
-        reputation: existing?.reputation ?? 9999, 
-        tier: details.tier, 
-        handshakeKey: k,
-        settings: {
-          silentMode: false,
-          persistentOverlay: true,
-          showScanEffect: true,
-          safetySwitchActive: true,
-          tactileMode: false,
-          tvMode: false,
-          freedomAmbiance: true,
-          ...(existing?.settings || {}),
-        }
-      };
-      const user = autoJoinInvitedUser(baseUser);
-      setCurrentUser(user);
-      if (user.shopId) {
-        setAllUsers(prev => prev.map(u => (u.id === user.id ? user : u)));
-      }
-      setNexusMode(details.effect);
-      setActiveCampaign({ id: 'handshake', message: details.msg });
-      setCurrentView('dashboard');
-    }
+    // TODO: Server-side admin checks and role assignment will go here.
   };
 
   const handleLogout = () => {
@@ -259,17 +218,7 @@ const App: React.FC = () => {
     const upperCred = normalizedCred.toUpperCase();
     const lowerCred = normalizedCred.toLowerCase();
 
-    // 1. Check Admin Roster first
-    const ROSTER: Record<string, any> = {
-      'PIERRE-ARCHITECT-2026': { name: 'Pierre Godin', role: UserRole.SUPERADMIN, tier: ForumTier.HUB_ARCHITECT, effect: NEXusEffectMode.RED_CARPET, msg: 'WELCOME HOME, ARCHITECT.' },
-      'TARA-SOVEREIGN-2026': { name: 'Tara Godin', role: UserRole.SUPERADMIN, tier: ForumTier.SOVEREIGN_LEGACY, effect: NEXusEffectMode.RED_CARPET, msg: 'TARA, THE HEART OF THE HUB.' },
-      'DANIEL-SUCCESSOR-2026': { name: 'Daniel Godin', role: UserRole.SUPERADMIN, tier: ForumTier.HUB_ARCHITECT, effect: NEXusEffectMode.RED_CARPET, msg: 'DANIEL, MASTER TECH.' }
-    };
-
-    if (ROSTER[upperCred]) {
-      handleAdminHandshake(upperCred);
-      return;
-    }
+    // TODO: Server-side admin authentication will go here.
 
     // 2. Check allUsers list (Handshake Key, Subdomain, or Email)
     const foundUser = allUsers.find(u => 
