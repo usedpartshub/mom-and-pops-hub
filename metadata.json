@@ -1,0 +1,25 @@
+{
+  "name": "Mom and Pop's Hub",
+  "short_name": "MPHub",
+  "description": "The Living Blueprint for Independent Local Businesses.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0c",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    {
+      "src": "https://img.icons8.com/fluency/512/wrench.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
