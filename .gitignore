@@ -3,7 +3,6 @@ logs
 *.log
 npm-debug.log*
 yarn-debug.log*
-yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
@@ -23,9 +22,11 @@ dist-ssr
 *.sln
 *.sw?
 
-# Local SQLite Hub database
+# Local SQLite Hub database and session cookies
 data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
-
+*-wal
+*-shm
+cookies.txt

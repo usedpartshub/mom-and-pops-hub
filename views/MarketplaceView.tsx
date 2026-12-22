@@ -468,6 +468,7 @@ const MarketplaceView: React.FC<{
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredListings.map((item) => {
             const owned = isUserOwner(item);
+            const ownerId = (item as any).owner_user_id || item.sellerId;
 
             return (
               <div
@@ -523,21 +524,22 @@ const MarketplaceView: React.FC<{
                 </div>
 
                 <div className="p-6 pt-0 space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!user) {
-                        setAuthPrompt('Sign in to message sellers.');
-                        return;
-                      }
-                      const sellerId = (item as any).owner_user_id || item.sellerId;
-                      const defaultThread = `thread_${[user.id, sellerId].sort().join('_')}`;
-                      onNavigate?.('inbox', { inquiryRecipientId: sellerId });
-                    }}
-                    className="w-full py-3 rounded-xl bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-blue-300 hover:text-white font-orbitron text-[10px] font-black uppercase tracking-widest transition-all"
-                  >
-                    <i className="fas fa-envelope mr-2"></i> Message Seller
-                  </button>
+                  {!owned && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!user) {
+                          setAuthPrompt('Sign in to message sellers.');
+                          return;
+                        }
+                        const threadId = `thread_${[user.id, ownerId].sort().join('_')}_${item.id}`;
+                        onNavigate?.('inbox', { inquiryThreadId: threadId, inquiryRecipientId: ownerId });
+                      }}
+                      className="w-full py-3 rounded-xl bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-blue-300 hover:text-white font-orbitron text-[10px] font-black uppercase tracking-widest transition-all"
+                    >
+                      <i className="fas fa-envelope mr-2"></i> Message Seller
+                    </button>
+                  )}
 
                   {owned && (
                     <div className="flex gap-2 pt-2 border-t border-white/5">

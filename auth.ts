@@ -128,18 +128,16 @@ export function setupAuth(app: express.Application, db: DatabaseSync) {
     next();
   };
 
-  // Middleware: requireAdmin
+  // Middleware: requireAdmin (Strictly database role check, no ADMIN_EMAIL promotion)
   const requireAdmin = async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     const user = await getUserFromReq(req);
     if (!user) {
       res.status(401).json({ ok: false, error: 'Unauthorized: Please log in.' });
       return;
     }
-    const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
     const isAdminRole = user.role === 'admin' || user.role === 'superadmin';
-    const isEnvAdmin = adminEmail && user.email.toLowerCase() === adminEmail;
 
-    if (!isAdminRole && !isEnvAdmin) {
+    if (!isAdminRole) {
       res.status(403).json({ ok: false, error: 'Forbidden: Admin access required.' });
       return;
     }
@@ -173,13 +171,7 @@ export function setupAuth(app: express.Application, db: DatabaseSync) {
       const { hash, salt } = await hashPassword(cleanPassword);
       const userId = crypto.randomUUID();
       const createdAt = new Date().toISOString();
-
-      // Admin comes only from ADMIN_EMAIL (no first user auto-admin)
-      const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-      let role = 'member';
-      if (adminEmail && cleanEmail === adminEmail) {
-        role = 'superadmin';
-      }
+      const role = 'member'; // Admin comes only from database / make-admin.ts
 
       insertUserStmt.run(userId, cleanEmail, hash, salt, cleanName || 'User', role, createdAt);
 
@@ -231,14 +223,6 @@ export function setupAuth(app: express.Application, db: DatabaseSync) {
         return;
       }
 
-      // If matches ADMIN_EMAIL env, ensure role is superadmin
-      let currentRole = userRow.role;
-      const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-      if (adminEmail && cleanEmail === adminEmail && currentRole !== 'superadmin') {
-        currentRole = 'superadmin';
-        db.prepare('UPDATE users SET role = ? WHERE id = ?').run('superadmin', userRow.id);
-      }
-
       // Create session
       const token = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -257,7 +241,7 @@ export function setupAuth(app: express.Application, db: DatabaseSync) {
           id: userRow.id,
           email: userRow.email,
           displayName: userRow.display_name,
-          role: currentRole,
+          role: userRow.role,
         },
       });
     } catch (err) {

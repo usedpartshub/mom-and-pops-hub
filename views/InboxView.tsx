@@ -72,12 +72,14 @@ const InboxView: React.FC<InboxViewProps> = ({
   }, [activeThreadId]);
 
   useEffect(() => {
-    if (intent?.inquiryRecipientId) {
+    if (intent?.inquiryThreadId) {
+      setActiveThreadId(intent.inquiryThreadId);
+    } else if (intent?.inquiryRecipientId && user) {
       const recipientId = intent.inquiryRecipientId;
-      const defaultThread = user ? `thread_${[user.id, recipientId].sort().join('_')}` : `thread_${recipientId}`;
+      const defaultThread = `thread_${[user.id, recipientId].sort().join('_')}`;
       setActiveThreadId(defaultThread);
     }
-  }, [intent?.nonce, intent?.inquiryRecipientId]);
+  }, [intent?.nonce, intent?.inquiryThreadId, intent?.inquiryRecipientId]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();

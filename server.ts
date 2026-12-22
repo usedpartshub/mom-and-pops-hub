@@ -128,10 +128,13 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
 
-  // 1. express.json with 1mb limit
+  // Trust proxy
+  app.set('trust proxy', 1);
+
+  // express.json with 1mb limit
   app.use(express.json({ limit: '1mb' }));
 
-  // 2. Security-header middleware
+  // Security-header middleware
   app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader(
@@ -147,37 +150,68 @@ async function startServer() {
     next();
   });
 
-  // 3. Rate limiter
-  const rateLimitMap = new Map<string, { count100: number; reset100: number; count10: number; reset10: number }>();
+  // Rate limiters
+  const generalLimitMap = new Map<string, { count: number; resetAt: number }>();
+  const writeLimitMap = new Map<string, { count: number; resetAt: number }>();
+  const authLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+  // 1. General API rate limiter (300 req/min per IP)
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
-    let record = rateLimitMap.get(ip);
-    if (!record || now > record.reset100) {
-      record = { count100: 0, reset100: now + 60000, count10: 0, reset10: now + 60000 };
-      rateLimitMap.set(ip, record);
+    let record = generalLimitMap.get(ip);
+    if (!record || now > record.resetAt) {
+      record = { count: 0, resetAt: now + 60000 };
+      generalLimitMap.set(ip, record);
     }
-    record.count100++;
-    if (record.count100 > 100) {
+    record.count++;
+    if (record.count > 300) {
       res.status(429).json({ ok: false, error: 'Too many requests (rate limit exceeded).' });
       return;
     }
+    next();
+  });
 
-    if (req.method === 'POST' || req.method === 'PUT') {
-      if (now > record.reset10) {
-        record.count10 = 0;
-        record.reset10 = now + 60000;
+  // 2. Writes rate limiter (60 req/min per IP for POST/PUT/DELETE)
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    if (['POST', 'PUT', 'DELETE'].includes(req.method)) {
+      const ip = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      let record = writeLimitMap.get(ip);
+      if (!record || now > record.resetAt) {
+        record = { count: 0, resetAt: now + 60000 };
+        writeLimitMap.set(ip, record);
       }
-      record.count10++;
-      if (record.count10 > 10) {
-        res.status(429).json({ ok: false, error: 'Too many mutation requests (rate limit exceeded).' });
+      record.count++;
+      if (record.count > 60) {
+        res.status(429).json({ ok: false, error: 'Too many write requests (rate limit exceeded).' });
         return;
       }
     }
     next();
   });
 
-  // 4. Setup Auth and Listings & Messages
+  // 3. Login and register rate limiter (5 attempts per 15 minutes per IP + email)
+  app.use(['/api/auth/login', '/api/auth/register'], (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const key = `${ip}:${email}`;
+    const now = Date.now();
+    const windowMs = 15 * 60 * 1000;
+    let record = authLimitMap.get(key);
+    if (!record || now > record.resetAt) {
+      record = { count: 0, resetAt: now + windowMs };
+      authLimitMap.set(key, record);
+    }
+    record.count++;
+    if (record.count > 5) {
+      res.status(429).json({ ok: false, error: 'Too many authentication attempts. Please try again later.' });
+      return;
+    }
+    next();
+  });
+
+  // Setup Auth and Listings & Messages
   const { requireAuth, requireAdmin } = setupAuth(app, db);
   setupListingsAndMessages(app, db, requireAuth, requireAdmin);
 

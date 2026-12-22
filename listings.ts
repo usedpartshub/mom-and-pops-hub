@@ -11,10 +11,8 @@ function sanitizeText(raw: unknown, maxLength: number): string {
 }
 
 function isUserParticipant(userId: string, threadId: string, db: DatabaseSync): boolean {
-  // Check if user has sent any message in this thread
   const sent = db.prepare('SELECT 1 FROM messages WHERE thread_id = ? AND sender_id = ? LIMIT 1').get(threadId, userId);
   if (sent) return true;
-  // Check if threadId contains userId as an exact path segment (e.g. thread_usr1_usr2 or thread_iso_usr1)
   const parts = threadId.split('_');
   if (parts.includes(userId)) return true;
   return false;
@@ -52,7 +50,6 @@ export function setupListingsAndMessages(
   try {
     const listingCount = (db.prepare('SELECT COUNT(*) as cnt FROM listings').get() as { cnt: number }).cnt;
     if (listingCount === 0) {
-      // Migrate marketplace listings
       const mktRow = db.prepare("SELECT payload_json FROM hub_collections WHERE collection_key = 'nexus_marketplace_listings'").get() as { payload_json?: string } | undefined;
       if (mktRow?.payload_json) {
         const items = JSON.parse(mktRow.payload_json);
@@ -76,7 +73,6 @@ export function setupListingsAndMessages(
         }
       }
 
-      // Migrate ISO requests
       const isoRow = db.prepare("SELECT payload_json FROM hub_collections WHERE collection_key = 'nexus_iso_requests'").get() as { payload_json?: string } | undefined;
       if (isoRow?.payload_json) {
         const items = JSON.parse(isoRow.payload_json);
@@ -130,7 +126,6 @@ export function setupListingsAndMessages(
 
   // --- LISTINGS CRUD ---
 
-  // POST /api/listings (Write route: requires auth)
   app.post('/api/listings', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
@@ -165,7 +160,6 @@ export function setupListingsAndMessages(
     }
   });
 
-  // GET /api/listings (search with limit/offset paging) - Public read
   app.get('/api/listings', (req: Request, res: Response): void => {
     try {
       const { q, type, category, area, limit = '20', offset = '0' } = req.query;
@@ -204,7 +198,6 @@ export function setupListingsAndMessages(
     }
   });
 
-  // PUT /api/listings/:id (Write route: owner or admin only, requires auth)
   app.put('/api/listings/:id', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
@@ -245,7 +238,6 @@ export function setupListingsAndMessages(
     }
   });
 
-  // DELETE /api/listings/:id (Write route: owner or admin only, requires auth)
   app.delete('/api/listings/:id', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
@@ -275,7 +267,6 @@ export function setupListingsAndMessages(
 
   // --- MESSAGES / THREADS ---
 
-  // POST /api/messages (Write route: requires auth)
   app.post('/api/messages', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
@@ -291,12 +282,20 @@ export function setupListingsAndMessages(
         return;
       }
 
-      // Verify user participation in thread if thread already has messages
-      if (!isUserParticipant(req.user.id, cleanThreadId, db)) {
-        // If thread doesn't exist yet, ensure threadId matches naming convention or allow creation if participant is involved
-        const parts = cleanThreadId.split('_');
-        if (!parts.includes(req.user.id)) {
-          res.status(403).json({ ok: false, error: 'Forbidden: You must be a participant in this thread to send messages.' });
+      const senderId = req.user.id;
+      const parts = cleanThreadId.split('_');
+      if (!parts.includes(senderId)) {
+        res.status(403).json({ ok: false, error: 'Forbidden: You must be a participant in this thread.' });
+        return;
+      }
+
+      // Verify other participant id belongs to a real user in the users table
+      const otherUserIds = parts.filter(p => p !== senderId && p !== 'thread' && p.length > 5);
+      if (otherUserIds.length > 0) {
+        const otherId = otherUserIds[0];
+        const realUser = db.prepare('SELECT 1 FROM users WHERE id = ?').get(otherId);
+        if (!realUser) {
+          res.status(400).json({ ok: false, error: 'Invalid recipient: user does not exist.' });
           return;
         }
       }
@@ -307,7 +306,7 @@ export function setupListingsAndMessages(
       db.prepare(`
         INSERT INTO messages (id, thread_id, sender_id, body, created_at)
         VALUES (?, ?, ?, ?, ?)
-      `).run(msgId, cleanThreadId, req.user.id, cleanBody, createdAt);
+      `).run(msgId, cleanThreadId, senderId, cleanBody, createdAt);
 
       const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(msgId);
       res.json({ ok: true, message: created });
@@ -317,7 +316,6 @@ export function setupListingsAndMessages(
     }
   });
 
-  // GET /api/messages/threads (list threads for user, requires auth)
   app.get('/api/messages/threads', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
@@ -340,7 +338,6 @@ export function setupListingsAndMessages(
     }
   });
 
-  // GET /api/messages/threads/:threadId (get messages in a thread, requires auth & exact participant check)
   app.get('/api/messages/threads/:threadId', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
