@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { User, UserRole, ForumTier, NEXusEffectMode, NEXusCampaign, VerifiedSilo, FloodedSilo, MeshNode } from './types';
 import LandingView from './views/LandingView';
 import DashboardView from './views/DashboardView';
@@ -102,6 +102,11 @@ const App: React.FC = () => {
   const [activeCampaign, setActiveCampaign] = useState<NEXusCampaign | undefined>(undefined);
   const [hasApiKey, setHasApiKey] = useState(false);
 
+  const handleCloseNexus = useCallback(() => {
+    setNexusMode(NEXusEffectMode.IDLE);
+    setActiveCampaign(undefined);
+  }, []);
+
   useEffect(() => {
     captureReferralCodeFromUrl();
     apiGetMe()
@@ -190,8 +195,10 @@ const App: React.FC = () => {
         return (
           <DashboardView
             user={currentUser}
+            isDemo={false}
             niche={selectedNiche}
             allUsers={allUsers}
+            setView={navigateTo}
             onNavigate={navigateTo}
             onSelectMember={(member, offerContext) => {
               setViewedMember({ member, offerContext, returnView: 'dashboard' });
@@ -207,6 +214,7 @@ const App: React.FC = () => {
             user={currentUser}
             allUsers={allUsers}
             intent={navIntent}
+            setView={navigateTo}
             onNavigate={navigateTo}
             onSelectMember={(member, offerContext) => {
               setViewedMember({ member, offerContext, returnView: 'marketplace' });
@@ -220,6 +228,7 @@ const App: React.FC = () => {
             user={currentUser}
             allUsers={allUsers}
             intent={navIntent}
+            setView={navigateTo}
             onNavigate={navigateTo}
             onSelectMember={(member, offerContext) => {
               setViewedMember({ member, offerContext, returnView: 'iso' });
@@ -233,6 +242,7 @@ const App: React.FC = () => {
             user={currentUser}
             allUsers={allUsers}
             intent={navIntent}
+            setView={navigateTo}
             onNavigate={navigateTo}
             onSelectMember={(member, offerContext) => {
               setViewedMember({ member, offerContext, returnView: 'inbox' });
@@ -354,28 +364,34 @@ const App: React.FC = () => {
   return (
     <div className={`min-h-screen bg-[#050505] text-white flex flex-col font-sans selection:bg-blue-600 selection:text-white ${tvMode ? 'tv-mode-active' : ''}`}>
       <Navbar
+        user={currentUser}
         currentUser={currentUser}
         currentView={currentView}
+        setView={navigateTo}
         onNavigate={navigateTo}
         onLogout={handleLogout}
         hasApiKey={hasApiKey}
         onOpenKeyDialog={handleOpenKeyDialog}
+        niche={selectedNiche}
         selectedNiche={selectedNiche}
-        onSelectNiche={setSelectedNiche}
       />
 
       <main className="flex-grow">
         {renderCurrentView()}
       </main>
 
-      <AICompanion
-        user={currentUser}
-        niche={selectedNiche}
-        openTrigger={aiCompanionOpenTrigger}
-        onNavigate={navigateTo}
-      />
+      {currentView !== 'login' && currentView !== 'onboarding' && (
+        <AICompanion
+          user={currentUser}
+          niche={selectedNiche}
+          openTrigger={aiCompanionOpenTrigger}
+          onNavigate={navigateTo}
+        />
+      )}
 
-      <NEXusOverlay mode={nexusMode} campaign={activeCampaign} />
+      {nexusMode !== NEXusEffectMode.IDLE && currentView !== 'login' && currentView !== 'onboarding' && currentView !== 'landing' && (
+        <NEXusOverlay mode={nexusMode} campaign={activeCampaign} onClose={handleCloseNexus} />
+      )}
     </div>
   );
 };

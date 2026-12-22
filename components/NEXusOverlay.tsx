@@ -4,11 +4,11 @@ import { NEXusEffectMode, NEXusCampaign } from '../types';
 interface NEXusOverlayProps {
   mode?: NEXusEffectMode;
   campaign?: NEXusCampaign;
-  onClose?: () => void;
+  onClose: () => void;
 }
 
-const NEXusOverlay: React.FC<NEXusOverlayProps> = ({ mode = NEXusEffectMode.MASK, campaign, onClose = () => {} }) => {
-  const [isVisible, setIsVisible] = useState(false);
+const NEXusOverlay: React.FC<NEXusOverlayProps> = ({ mode = NEXusEffectMode.MASK, campaign, onClose }) => {
+  const [isVisible, setIsVisible] = useState(true);
   const [glitch, setGlitch] = useState(false);
 
   useEffect(() => {
@@ -30,6 +30,8 @@ const NEXusOverlay: React.FC<NEXusOverlayProps> = ({ mode = NEXusEffectMode.MASK
 
     return () => clearTimeout(timer);
   }, [mode, onClose]);
+
+  if (!isVisible) return null;
 
   const getOverlayStyle = () => {
     switch (mode) {
@@ -59,7 +61,9 @@ const NEXusOverlay: React.FC<NEXusOverlayProps> = ({ mode = NEXusEffectMode.MASK
         <button 
           onClick={() => {
             setIsVisible(false);
-            setTimeout(() => typeof onClose === 'function' && onClose(), 500);
+            if (typeof onClose === 'function') {
+              onClose();
+            }
           }}
           className="absolute -top-4 -right-4 w-10 h-10 bg-slate-900 border border-white/20 rounded-full flex items-center justify-center text-slate-500 hover:text-white hover:border-white transition-all z-[3001] shadow-2xl"
         >

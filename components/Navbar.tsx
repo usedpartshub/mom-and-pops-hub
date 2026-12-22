@@ -5,9 +5,10 @@ import { isFeatureEnabled } from '../config/features';
 
 interface NavbarProps {
   user: User | null;
-  isDemo: boolean;
+  isDemo?: boolean;
   currentView: string;
-  setView: (view: any) => void;
+  setView?: (view: any) => void;
+  onNavigate?: (view: any, intent?: any) => void;
   onLogout: () => void;
   tvMode?: boolean;
   onToggleTv?: () => void;
@@ -17,7 +18,15 @@ interface NavbarProps {
   niche?: NicheType;
 }
 
-const Navbar: React.FC<NavbarProps> = ({ user, currentView, setView, onLogout, tvMode, onToggleTv, hasApiKey, onOpenKeyDialog }) => {
+const Navbar: React.FC<NavbarProps> = ({ user, currentView, setView: setViewProp, onNavigate, onLogout, tvMode, onToggleTv, hasApiKey, onOpenKeyDialog }) => {
+  const setView = (view: any) => {
+    if (typeof setViewProp === 'function') {
+      setViewProp(view);
+    } else if (typeof onNavigate === 'function') {
+      onNavigate(view);
+    }
+  };
+
   const isAdmin = user?.role === UserRole.SUPERADMIN;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState<number>(() => countUnreadInboxForUser(user));
@@ -166,140 +175,93 @@ const Navbar: React.FC<NavbarProps> = ({ user, currentView, setView, onLogout, t
 
   return (
     <header className="sticky top-0 z-[100]">
-      <nav className={`backdrop-blur-md border-b border-white/5 px-6 py-4 flex items-center justify-between transition-all ${tvMode ? 'bg-black border-white/10 py-8' : 'bg-[#0a0a0c]/90'}`}>
-        <div className="flex items-center gap-6 cursor-pointer group" onClick={() => handleMobileNav('dashboard')}>
-          <div className="w-12 h-12 rounded-2xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-900/40 border border-white/10 group-hover:scale-105 transition-transform shrink-0">
-            <i className="fas fa-satellite-dish text-white text-xl"></i>
+      <nav className="backdrop-blur-md border-b border-white/5 px-6 py-3.5 flex items-center justify-between bg-[#0a0a0c]/90">
+        <div className="flex items-center gap-4 cursor-pointer group" onClick={() => handleMobileNav('dashboard')}>
+          <div className="w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-900/40 border border-white/10 group-hover:scale-105 transition-transform shrink-0">
+            <i className="fas fa-shield-halved text-white text-base"></i>
           </div>
           <div className="text-left">
-            <h1 className="font-orbitron font-black tracking-tighter text-white text-lg leading-none whitespace-nowrap">
-              MOM & <span className="text-blue-600">POP'S</span> HUB
+            <h1 className="font-orbitron font-black tracking-tighter text-white text-sm md:text-base leading-none whitespace-nowrap">
+              {user.businessName || user.name}
             </h1>
-            <div className="flex items-center gap-2 mt-1">
-              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-              <span className="text-[8px] font-orbitron text-slate-500 uppercase tracking-widest font-black whitespace-nowrap">{getBreadcrumb()}</span>
-            </div>
+            <span className="text-[8px] font-orbitron text-blue-400 uppercase tracking-widest font-black">
+              {user.role} · {getBreadcrumb()}
+            </span>
           </div>
         </div>
 
-        <div className="hidden xl:flex items-center gap-6 font-orbitron uppercase tracking-[0.2em] font-black text-[9px]">
-          <button onClick={() => setView('dashboard')} className={`hover:text-blue-500 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'dashboard' ? 'text-blue-500 border-b-2 border-blue-500' : 'text-slate-500'}`}>DASH</button>
-          <button onClick={() => setView('map')} className={`hover:text-cyan-400 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'map' ? 'text-cyan-400 border-b-2 border-cyan-400' : 'text-slate-500'}`}>MAP</button>
-          <button onClick={() => setView('radar')} className={`hover:text-cyan-400 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'radar' ? 'text-cyan-400 border-b-2 border-cyan-400' : 'text-slate-500'}`}>RADAR</button>
-          <button onClick={() => setView('inbox')} className={`hover:text-emerald-400 transition-all px-2 py-1 whitespace-nowrap shrink-0 flex items-center gap-1.5 ${currentView === 'inbox' ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-slate-500'}`}>
-            INBOX
-            {unreadCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[8px] leading-none">
-                {unreadCount}
-              </span>
-            )}
-          </button>
-          <button onClick={() => setView('authority')} className={`hover:text-emerald-500 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'authority' ? 'text-emerald-500 border-b-2 border-emerald-500' : 'text-slate-500'}`}>RENTALS</button>
-          <button onClick={() => setView('affiliates')} className={`hover:text-emerald-400 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'affiliates' ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-slate-500'}`}>REWARDS</button>
-          <button onClick={() => setView('partners')} className={`hover:text-blue-400 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'partners' ? 'text-blue-400 border-b-2 border-blue-400' : 'text-slate-500'}`}>OVERLAY</button>
-          <button onClick={() => setView('team')} className={`hover:text-pink-500 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'team' ? 'text-pink-500 border-b-2 border-pink-500' : 'text-slate-500'}`}>SHOP</button>
-          <button onClick={() => setView('api')} className={`hover:text-indigo-400 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'api' ? 'text-indigo-400 border-b-2 border-indigo-400' : 'text-slate-500'}`}>API</button>
-
-          {isAdmin && (
-            <>
-              <div className="h-4 w-px bg-white/10 mx-2"></div>
-              <button onClick={() => setView('mastermind')} className={`hover:text-amber-500 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'mastermind' ? 'text-amber-500 border-b-2 border-amber-500' : 'text-slate-500'}`}>MASTERMIND</button>
-              <button onClick={() => setView('lab')} className={`hover:text-emerald-400 transition-all px-2 py-1 whitespace-nowrap shrink-0 ${currentView === 'lab' ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-slate-500'}`}>LAB</button>
-            </>
-          )}
+        <div className="hidden lg:flex items-center gap-2 font-orbitron uppercase tracking-[0.15em] font-black text-[9px]">
+          {navItems.map(item => {
+            if (item.adminOnly && !isAdmin) return null;
+            const isInbox = item.view === 'inbox';
+            return (
+              <button
+                key={item.view}
+                onClick={() => setView(item.view)}
+                className={`transition-all px-3 py-2 rounded-xl border whitespace-nowrap relative flex items-center gap-1.5 ${
+                  currentView === item.view ? item.activeClass : 'bg-white/5 border-white/5 text-slate-400 hover:text-white hover:border-white/20'
+                }`}
+              >
+                {item.label}
+                {isInbox && unreadCount > 0 && (
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-3 md:gap-5">
+        <div className="flex items-center gap-3">
           <button
-            onClick={() => handleMobileNav('map')}
-            className={`xl:hidden flex items-center gap-2 px-3 min-h-[44px] rounded-xl border font-orbitron text-[9px] font-black tracking-widest transition-all whitespace-nowrap shrink-0 ${currentView === 'map' ? 'bg-cyan-600/20 border-cyan-500/40 text-cyan-300' : 'bg-white/5 border-white/10 text-slate-300 hover:border-cyan-500/40'}`}
-            title="Member Business Map"
+            onClick={() => setView('profile')}
+            className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-orbitron text-[9px] font-black uppercase tracking-widest"
           >
-            <i className="fas fa-map-location-dot"></i>
-            MAP
+            <i className="fas fa-user-gear text-blue-400"></i> Profile
+          </button>
+          <button
+            onClick={onLogout}
+            className="px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/30 text-rose-300 font-orbitron text-[9px] font-black uppercase tracking-widest"
+          >
+            Sign Out
           </button>
           <button
             onClick={() => setMobileMenuOpen(prev => !prev)}
-            aria-expanded={mobileMenuOpen}
             aria-label="Toggle navigation menu"
-            className={`xl:hidden flex items-center justify-center gap-2 px-3 min-h-[44px] rounded-xl border font-orbitron text-[9px] font-black tracking-widest transition-all whitespace-nowrap shrink-0 ${mobileMenuOpen ? 'bg-blue-600/20 border-blue-500/40 text-blue-300' : 'bg-white/5 border-white/10 text-slate-300 hover:border-blue-500/40'}`}
+            className="lg:hidden flex items-center justify-center px-3 min-h-[40px] rounded-xl bg-white/5 border border-white/10 text-slate-300"
           >
             <i className={`fas ${mobileMenuOpen ? 'fa-times' : 'fa-bars'}`}></i>
-            <span className="hidden sm:inline">MENU</span>
-          </button>
-          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-600/10 border border-emerald-500/20 text-emerald-500 font-orbitron text-[7px] font-black tracking-widest whitespace-nowrap shrink-0">
-            <i className="fas fa-network-wired text-[6px] animate-pulse"></i>
-            NEIGHBOR_NODE_ACTIVE (PUTER.JS)
-          </div>
-          <button 
-            onClick={onOpenKeyDialog}
-            className={`hidden sm:flex items-center gap-2 px-4 py-2 rounded-xl border font-orbitron text-[8px] font-black tracking-widest transition-all whitespace-nowrap shrink-0 ${hasApiKey ? 'bg-blue-600/10 border-blue-500/30 text-blue-500' : 'bg-slate-800/50 border-white/5 text-slate-500 hover:text-white'}`}
-          >
-            <i className={`fas ${hasApiKey ? 'fa-key' : 'fa-unlock'}`}></i>
-            {hasApiKey ? 'SOVEREIGN_KEY_ACTIVE' : 'ACTIVATE_PAID_SIGNALS'}
-          </button>
-          <button onClick={onToggleTv} className="hidden sm:inline-flex text-slate-500 hover:text-blue-500 transition-colors" title="Toggle TV Mode"><i className="fas fa-tv"></i></button>
-          <div className="hidden md:flex flex-col items-end">
-            <span className="text-[10px] font-black uppercase text-white tracking-[0.2em]">{user?.name || 'Guest'}</span>
-            <span className="text-[7px] text-blue-500 font-orbitron uppercase tracking-widest font-black">{isAdmin ? 'ARCHITECT' : 'NODE MEMBER'}</span>
-          </div>
-          <div className="w-11 h-11 md:w-12 md:h-12 rounded-2xl border-2 border-blue-600/20 bg-slate-900 cursor-pointer overflow-hidden flex items-center justify-center hover:border-blue-600 transition-all shadow-lg shrink-0" onClick={() => handleMobileNav('profile')} title="Profile">
-            {user?.avatar ? <img src={user.avatar} className="w-full h-full object-cover" alt="User" /> : <i className="fas fa-user-gear text-slate-700"></i>}
-          </div>
-          <button 
-            onClick={onLogout}
-            className="w-11 h-11 rounded-xl bg-red-600/10 border border-red-500/20 text-red-500 hover:bg-red-600 hover:text-white transition-all flex items-center justify-center group shrink-0"
-            title="Logout"
-          >
-            <i className="fas fa-power-off group-hover:scale-110 transition-transform"></i>
           </button>
         </div>
       </nav>
 
       {mobileMenuOpen && (
-        <div className="xl:hidden bg-[#0a0a0c]/95 backdrop-blur-xl border-b border-white/10 px-6 py-5 animate-in slide-in-from-top-2 duration-200 shadow-2xl">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-4xl mx-auto">
-            {navItems
-              .filter(item => !item.adminOnly || isAdmin)
-              .map(item => (
+        <div className="lg:hidden bg-[#0a0a0c]/95 backdrop-blur-xl border-b border-white/10 px-6 py-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {navItems.map(item => {
+              if (item.adminOnly && !isAdmin) return null;
+              const isInbox = item.view === 'inbox';
+              return (
                 <button
                   key={item.view}
                   onClick={() => handleMobileNav(item.view)}
-                  className={`min-h-[44px] px-4 py-2.5 rounded-xl border font-orbitron text-[10px] font-black uppercase tracking-widest transition-all text-center whitespace-nowrap flex items-center justify-center gap-2 ${
-                    currentView === item.view
-                      ? item.activeClass
-                      : 'bg-white/5 border-white/10 text-slate-300 hover:text-white hover:border-white/20'
+                  className={`min-h-[42px] px-3 py-2 rounded-xl border font-orbitron text-[10px] font-black uppercase tracking-widest flex items-center justify-between ${
+                    currentView === item.view ? item.activeClass : 'bg-white/5 border-white/10 text-slate-300'
                   }`}
                 >
                   <span>{item.label}</span>
-                  {item.view === 'inbox' && unreadCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[8px] leading-none">
+                  {isInbox && unreadCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px]">
                       {unreadCount}
                     </span>
                   )}
                 </button>
-              ))}
-          </div>
-          <div className="sm:hidden flex items-center justify-between gap-3 pt-4 mt-4 border-t border-white/10">
+              );
+            })}
             <button
-              onClick={() => {
-                onOpenKeyDialog?.();
-                setMobileMenuOpen(false);
-              }}
-              className={`flex-grow min-h-[44px] px-4 py-2 rounded-xl border font-orbitron text-[9px] font-black tracking-widest transition-all whitespace-nowrap ${hasApiKey ? 'bg-blue-600/10 border-blue-500/30 text-blue-400' : 'bg-white/5 border-white/10 text-slate-300'}`}
+              onClick={() => handleMobileNav('profile')}
+              className="min-h-[42px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white font-orbitron text-[10px] font-black uppercase tracking-widest"
             >
-              <i className={`fas ${hasApiKey ? 'fa-key' : 'fa-unlock'} mr-2`}></i>
-              {hasApiKey ? 'SOVEREIGN_KEY_ACTIVE' : 'ACTIVATE_PAID_SIGNALS'}
-            </button>
-            <button
-              onClick={() => {
-                onToggleTv?.();
-                setMobileMenuOpen(false);
-              }}
-              className="min-h-[44px] px-4 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:text-blue-400"
-              title="Toggle TV Mode"
-            >
-              <i className="fas fa-tv"></i>
+              Profile
             </button>
           </div>
         </div>
