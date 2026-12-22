@@ -87,7 +87,6 @@ export function setupAuth(app: express.Application, db: DatabaseSync) {
   `);
   const selectUserByEmailStmt = db.prepare('SELECT * FROM users WHERE email = ?');
   const selectUserByIdStmt = db.prepare('SELECT * FROM users WHERE id = ?');
-  const countUsersStmt = db.prepare('SELECT COUNT(*) as count FROM users');
   const insertSessionStmt = db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)');
   const selectSessionStmt = db.prepare('SELECT * FROM sessions WHERE token_hash = ?');
   const deleteSessionStmt = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
@@ -160,8 +159,8 @@ export function setupAuth(app: express.Application, db: DatabaseSync) {
         res.status(400).json({ ok: false, error: 'Invalid email format.' });
         return;
       }
-      if (cleanPassword.length < 10) {
-        res.status(400).json({ ok: false, error: 'Password must be at least 10 characters long.' });
+      if (cleanPassword.length < 10 || cleanPassword.length > 200) {
+        res.status(400).json({ ok: false, error: 'Password must be between 10 and 200 characters long.' });
         return;
       }
 
@@ -172,14 +171,13 @@ export function setupAuth(app: express.Application, db: DatabaseSync) {
       }
 
       const { hash, salt } = await hashPassword(cleanPassword);
-      const userId = `usr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const userId = crypto.randomUUID();
       const createdAt = new Date().toISOString();
 
-      // Check if this is the first user or matches ADMIN_EMAIL
-      const userCountRes = countUsersStmt.get() as { count: number };
+      // Admin comes only from ADMIN_EMAIL (no first user auto-admin)
       const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
       let role = 'member';
-      if (userCountRes.count === 0 || (adminEmail && cleanEmail === adminEmail)) {
+      if (adminEmail && cleanEmail === adminEmail) {
         role = 'superadmin';
       }
 

@@ -1,14 +1,26 @@
 import React, { useState } from 'react';
 
 interface LandingViewProps {
-  onInitialize: () => void;
-  onJoin: () => void;
-  onLogin: () => void;
-  onAdminHandshake: (key: string) => void;
+  onInitialize?: () => void;
+  onJoin?: () => void;
+  onLogin?: () => void;
+  onAdminHandshake?: (key: string) => void;
   onBrowsePublic?: (view: 'marketplace' | 'iso' | 'forum' | 'blog' | 'radar') => void;
+  onNavigate?: (view: any) => void;
+  onLoginClick?: () => void;
+  onExploreMarketplace?: () => void;
 }
 
-const LandingView: React.FC<LandingViewProps> = ({ onInitialize, onJoin, onLogin, onAdminHandshake, onBrowsePublic }) => {
+const LandingView: React.FC<LandingViewProps> = ({ 
+  onInitialize, 
+  onJoin, 
+  onLogin, 
+  onAdminHandshake, 
+  onBrowsePublic,
+  onNavigate,
+  onLoginClick,
+  onExploreMarketplace
+}) => {
   const [isConnecting, setIsConnecting] = useState(false);
   const [nodeId] = useState(() => {
     try {
@@ -22,8 +34,32 @@ const LandingView: React.FC<LandingViewProps> = ({ onInitialize, onJoin, onLogin
     if (isConnecting) return;
     setIsConnecting(true);
     setTimeout(() => {
-      onInitialize();
+      if (typeof onInitialize === 'function') {
+        onInitialize();
+      } else if (typeof onExploreMarketplace === 'function') {
+        onExploreMarketplace();
+      } else if (typeof onNavigate === 'function') {
+        onNavigate('marketplace');
+      }
     }, 1000);
+  };
+
+  const handleJoin = () => {
+    if (typeof onJoin === 'function') {
+      onJoin();
+    } else if (typeof onNavigate === 'function') {
+      onNavigate('onboarding');
+    }
+  };
+
+  const handleLogin = () => {
+    if (typeof onLogin === 'function') {
+      onLogin();
+    } else if (typeof onLoginClick === 'function') {
+      onLoginClick();
+    } else if (typeof onNavigate === 'function') {
+      onNavigate('login');
+    }
   };
 
   return (
@@ -86,14 +122,14 @@ const LandingView: React.FC<LandingViewProps> = ({ onInitialize, onJoin, onLogin
 
           <div className="pt-12 flex flex-wrap justify-center gap-6 pointer-events-auto">
             <button 
-              onClick={(e) => { e.stopPropagation(); onJoin(); }}
+              onClick={(e) => { e.stopPropagation(); handleJoin(); }}
               className="px-12 py-6 rounded-2xl bg-blue-600 border border-blue-500 hover:bg-blue-500 text-white font-orbitron font-black uppercase tracking-[0.3em] transition-all shadow-lg shadow-blue-900/40 group"
             >
               <i className="fas fa-plus-circle mr-4 text-white group-hover:scale-125 transition-transform"></i>
               Join the Hub
             </button>
             <button 
-              onClick={(e) => { e.stopPropagation(); onLogin(); }}
+              onClick={(e) => { e.stopPropagation(); handleLogin(); }}
               className="px-12 py-6 rounded-2xl bg-white/5 border border-white/10 hover:border-blue-500 text-white font-orbitron font-black uppercase tracking-[0.3em] transition-all hover:bg-blue-600/10 group"
             >
               <i className="fas fa-sign-in-alt mr-4 text-blue-500 group-hover:scale-125 transition-transform"></i>
@@ -101,7 +137,7 @@ const LandingView: React.FC<LandingViewProps> = ({ onInitialize, onJoin, onLogin
             </button>
           </div>
 
-          {onBrowsePublic && (
+          {(onBrowsePublic || onNavigate) && (
             <div className="pt-8 flex flex-wrap justify-center gap-3 pointer-events-auto">
               {[
                 { view: 'marketplace' as const, label: 'Browse Vault', icon: 'fa-store' },
@@ -115,7 +151,11 @@ const LandingView: React.FC<LandingViewProps> = ({ onInitialize, onJoin, onLogin
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onBrowsePublic(item.view);
+                    if (typeof onBrowsePublic === 'function') {
+                      onBrowsePublic(item.view);
+                    } else if (typeof onNavigate === 'function') {
+                      onNavigate(item.view);
+                    }
                   }}
                   className="px-5 py-2.5 rounded-xl bg-black/50 hover:bg-blue-600/20 border border-white/10 hover:border-blue-500/40 text-slate-300 hover:text-white font-orbitron text-[10px] font-bold uppercase tracking-widest transition-all flex items-center gap-2"
                 >

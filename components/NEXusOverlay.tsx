@@ -4,10 +4,10 @@ import { NEXusEffectMode, NEXusCampaign } from '../types';
 interface NEXusOverlayProps {
   mode?: NEXusEffectMode;
   campaign?: NEXusCampaign;
-  onClose: () => void;
+  onClose?: () => void;
 }
 
-const NEXusOverlay: React.FC<NEXusOverlayProps> = ({ mode = NEXusEffectMode.MASK, campaign, onClose }) => {
+const NEXusOverlay: React.FC<NEXusOverlayProps> = ({ mode = NEXusEffectMode.MASK, campaign, onClose = () => {} }) => {
   const [isVisible, setIsVisible] = useState(false);
   const [glitch, setGlitch] = useState(false);
 
@@ -22,7 +22,9 @@ const NEXusOverlay: React.FC<NEXusOverlayProps> = ({ mode = NEXusEffectMode.MASK
     const timer = setTimeout(() => {
       if (mode !== NEXusEffectMode.SHELF) {
         setIsVisible(false);
-        onClose();
+        if (typeof onClose === 'function') {
+          onClose();
+        }
       }
     }, 8000);
 
@@ -57,7 +59,7 @@ const NEXusOverlay: React.FC<NEXusOverlayProps> = ({ mode = NEXusEffectMode.MASK
         <button 
           onClick={() => {
             setIsVisible(false);
-            setTimeout(onClose, 500);
+            setTimeout(() => typeof onClose === 'function' && onClose(), 500);
           }}
           className="absolute -top-4 -right-4 w-10 h-10 bg-slate-900 border border-white/20 rounded-full flex items-center justify-center text-slate-500 hover:text-white hover:border-white transition-all z-[3001] shadow-2xl"
         >
@@ -88,7 +90,7 @@ const NEXusOverlay: React.FC<NEXusOverlayProps> = ({ mode = NEXusEffectMode.MASK
                 </div>
              ) : mode === NEXusEffectMode.SPOOKY ? (
                 <div className="space-y-4">
-                  <p>"⌰⟟⌇⏁⟒⋏ ⏁⍜ ⏁⊏⟒ ⌇⊑⏃⎅⍜⍙⌇..."</p>
+                  <p>"⌰⟟⌇⏁⟒⋏ ⏁⍜ ⏁⊏⟒ ⌇⊑⎅⍜⍙⌇..."</p>
                   <p>"Trick or Treat, Architect? Halloween special effects active in the Sovereign Hub."</p>
                 </div>
              ) : mode === NEXusEffectMode.DOMINATION_DEMO || mode === NEXusEffectMode.RED_CARPET ? (

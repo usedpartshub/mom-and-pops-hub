@@ -1,5 +1,6 @@
 import express from 'express';
 import type { Request, Response } from 'express';
+import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { AuthenticatedRequest } from './auth.ts';
 
@@ -9,7 +10,22 @@ function sanitizeText(raw: unknown, maxLength: number): string {
   return stripped.trim().slice(0, maxLength);
 }
 
-export function setupListingsAndMessages(app: express.Application, db: DatabaseSync) {
+function isUserParticipant(userId: string, threadId: string, db: DatabaseSync): boolean {
+  // Check if user has sent any message in this thread
+  const sent = db.prepare('SELECT 1 FROM messages WHERE thread_id = ? AND sender_id = ? LIMIT 1').get(threadId, userId);
+  if (sent) return true;
+  // Check if threadId contains userId as an exact path segment (e.g. thread_usr1_usr2 or thread_iso_usr1)
+  const parts = threadId.split('_');
+  if (parts.includes(userId)) return true;
+  return false;
+}
+
+export function setupListingsAndMessages(
+  app: express.Application,
+  db: DatabaseSync,
+  requireAuth: any,
+  _requireAdmin: any
+) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS listings (
       id TEXT PRIMARY KEY,
@@ -47,7 +63,7 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
           `);
           for (const item of items) {
             insertStmt.run(
-              String(item.id || `lst_${Math.random()}`),
+              String(item.id || crypto.randomUUID()),
               String(item.sellerId || item.userId || 'system'),
               sanitizeText(item.title, 120),
               sanitizeText(item.description, 2000),
@@ -71,7 +87,7 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
           `);
           for (const item of items) {
             insertStmt.run(
-              String(item.id || `iso_${Math.random()}`),
+              String(item.id || crypto.randomUUID()),
               String(item.userId || 'system'),
               sanitizeText(item.title, 120),
               sanitizeText(item.description, 2000),
@@ -98,7 +114,7 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
           for (const item of items) {
             const threadId = item.isoId ? `thread_iso_${item.isoId}` : `thread_${[item.senderId || 'user', item.recipientId].sort().join('_')}`;
             insertMsgStmt.run(
-              String(item.id || `msg_${Math.random()}`),
+              String(item.id || crypto.randomUUID()),
               String(threadId),
               String(item.senderId || item.senderEmail || 'system'),
               sanitizeText(item.message || item.subject, 2000),
@@ -114,8 +130,8 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
 
   // --- LISTINGS CRUD ---
 
-  // POST /api/listings
-  app.post('/api/listings', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  // POST /api/listings (Write route: requires auth)
+  app.post('/api/listings', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
         res.status(401).json({ ok: false, error: 'Unauthorized' });
@@ -133,7 +149,7 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
         return;
       }
 
-      const id = `lst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
 
       db.prepare(`
@@ -149,7 +165,7 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
     }
   });
 
-  // GET /api/listings (search with limit/offset paging)
+  // GET /api/listings (search with limit/offset paging) - Public read
   app.get('/api/listings', (req: Request, res: Response): void => {
     try {
       const { q, type, category, area, limit = '20', offset = '0' } = req.query;
@@ -188,8 +204,8 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
     }
   });
 
-  // PUT /api/listings/:id (owner or admin only)
-  app.put('/api/listings/:id', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  // PUT /api/listings/:id (Write route: owner or admin only, requires auth)
+  app.put('/api/listings/:id', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
         res.status(401).json({ ok: false, error: 'Unauthorized' });
@@ -229,8 +245,8 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
     }
   });
 
-  // DELETE /api/listings/:id (owner or admin only)
-  app.delete('/api/listings/:id', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  // DELETE /api/listings/:id (Write route: owner or admin only, requires auth)
+  app.delete('/api/listings/:id', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
         res.status(401).json({ ok: false, error: 'Unauthorized' });
@@ -259,8 +275,8 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
 
   // --- MESSAGES / THREADS ---
 
-  // POST /api/messages
-  app.post('/api/messages', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  // POST /api/messages (Write route: requires auth)
+  app.post('/api/messages', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
         res.status(401).json({ ok: false, error: 'Unauthorized' });
@@ -275,7 +291,17 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
         return;
       }
 
-      const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      // Verify user participation in thread if thread already has messages
+      if (!isUserParticipant(req.user.id, cleanThreadId, db)) {
+        // If thread doesn't exist yet, ensure threadId matches naming convention or allow creation if participant is involved
+        const parts = cleanThreadId.split('_');
+        if (!parts.includes(req.user.id)) {
+          res.status(403).json({ ok: false, error: 'Forbidden: You must be a participant in this thread to send messages.' });
+          return;
+        }
+      }
+
+      const msgId = crypto.randomUUID();
       const createdAt = new Date().toISOString();
 
       db.prepare(`
@@ -291,21 +317,21 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
     }
   });
 
-  // GET /api/messages/threads (list threads for user)
-  app.get('/api/messages/threads', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  // GET /api/messages/threads (list threads for user, requires auth)
+  app.get('/api/messages/threads', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
         res.status(401).json({ ok: false, error: 'Unauthorized' });
         return;
       }
       const userId = req.user.id;
-      const rows = db.prepare(`
-        SELECT thread_id, MAX(created_at) as last_activity
-        FROM messages
-        WHERE thread_id LIKE ? OR sender_id = ?
-        GROUP BY thread_id
-        ORDER BY last_activity DESC
-      `).all(`%${userId}%`, userId);
+      const allThreads = db.prepare('SELECT DISTINCT thread_id FROM messages').all() as { thread_id: string }[];
+      const userThreads = allThreads.filter(t => isUserParticipant(userId, t.thread_id, db));
+
+      const rows = userThreads.map(t => {
+        const last = db.prepare('SELECT MAX(created_at) as last_activity FROM messages WHERE thread_id = ?').get(t.thread_id) as { last_activity: string };
+        return { thread_id: t.thread_id, last_activity: last?.last_activity || new Date().toISOString() };
+      }).sort((a, b) => new Date(b.last_activity).getTime() - new Date(a.last_activity).getTime());
 
       res.json({ ok: true, threads: rows });
     } catch (err) {
@@ -314,14 +340,19 @@ export function setupListingsAndMessages(app: express.Application, db: DatabaseS
     }
   });
 
-  // GET /api/messages/threads/:threadId (get messages in a thread)
-  app.get('/api/messages/threads/:threadId', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  // GET /api/messages/threads/:threadId (get messages in a thread, requires auth & exact participant check)
+  app.get('/api/messages/threads/:threadId', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user) {
         res.status(401).json({ ok: false, error: 'Unauthorized' });
         return;
       }
       const threadId = String(req.params.threadId);
+      if (!isUserParticipant(req.user.id, threadId, db)) {
+        res.status(403).json({ ok: false, error: 'Forbidden: You are not a participant in this thread.' });
+        return;
+      }
+
       const messages = db.prepare(`
         SELECT * FROM messages WHERE thread_id = ? ORDER BY created_at ASC
       `).all(threadId);

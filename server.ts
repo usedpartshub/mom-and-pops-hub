@@ -127,10 +127,11 @@ function safeParseJson(raw: string): unknown {
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
-  setupAuth(app, db);
-  setupListingsAndMessages(app, db);
+
+  // 1. express.json with 1mb limit
   app.use(express.json({ limit: '1mb' }));
 
+  // 2. Security-header middleware
   app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader(
@@ -140,6 +141,13 @@ async function startServer() {
     next();
   });
 
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // 3. Rate limiter
   const rateLimitMap = new Map<string, { count100: number; reset100: number; count10: number; reset10: number }>();
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
@@ -169,6 +177,10 @@ async function startServer() {
     next();
   });
 
+  // 4. Setup Auth and Listings & Messages
+  const { requireAuth, requireAdmin } = setupAuth(app, db);
+  setupListingsAndMessages(app, db, requireAuth, requireAdmin);
+
   function requireAdminToken(req: Request, res: Response, next: NextFunction): void {
     const token = process.env.ADMIN_TOKEN;
     if (!token || !token.trim()) {
@@ -188,12 +200,6 @@ async function startServer() {
     next();
   }
 
-  app.use((_req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    next();
-  });
-
   app.get('/api/health', (_req: Request, res: Response) => {
     const row = countStmt.get() as { count?: number } | undefined;
     res.json({
@@ -205,7 +211,7 @@ async function startServer() {
     });
   });
 
-  app.get('/api/sync/bootstrap', (_req: Request, res: Response) => {
+  app.get('/api/sync/bootstrap', requireAuth, (_req: Request, res: Response) => {
     const rows = selectAllStmt.all() as unknown as CollectionRow[];
     const collections: Record<
       string,
@@ -258,7 +264,7 @@ async function startServer() {
     });
   });
 
-  app.put('/api/sync/:collection', (req: Request, res: Response) => {
+  app.put('/api/sync/:collection', requireAuth, requireAdmin, (req: Request, res: Response) => {
     const collection = String(req.params.collection ?? '');
     if (!isAllowedCollectionKey(collection)) {
       res.status(400).json({ ok: false, error: 'Invalid collection key.' });
@@ -451,7 +457,7 @@ async function startServer() {
     };
   }
 
-  app.post('/api/security/scan-message', async (req: Request, res: Response) => {
+  app.post('/api/security/scan-message', requireAuth, async (req: Request, res: Response) => {
     const body = req.body as { text?: unknown; subject?: unknown } | undefined;
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     const subject = typeof body?.subject === 'string' ? body.subject.trim() : '';
@@ -750,7 +756,7 @@ Risk levels:
     return loops;
   }
 
-  app.post('/api/trade-loops/discover', async (req: Request, res: Response) => {
+  app.post('/api/trade-loops/discover', requireAuth, async (req: Request, res: Response) => {
     const body = req.body as {
       niche?: string;
       customCandidates?: RawLoopItem[];
